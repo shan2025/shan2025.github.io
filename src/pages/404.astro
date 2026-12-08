@@ -1,7 +1,33 @@
 ---
 import Base from '../layouts/Base.astro';
 import Bar from '../components/Bar.astro';
+import source from '../scripts/night-desk.js?raw';
 import '../styles/inner.css';
+
+// The code panel shows the scene's real source, coloured here at build time so the page does no work for it.
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const KEYWORDS = new Set(['const', 'let', 'function', 'return', 'for', 'if', 'else', 'export', 'new', 'of', 'continue', 'break', 'true', 'false']);
+const token = /(\/\/.*$)|('(?:[^'\\]|\\.)*')|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)/g;
+function colour(line: string) {
+  let out = '', last = 0;
+  for (const m of line.matchAll(token)) {
+    out += esc(line.slice(last, m.index));
+    const [all, comment, str, num, word] = m;
+    if (comment) out += `<span class="k-c">${esc(comment)}</span>`;
+    else if (str) out += `<span class="k-s">${esc(str)}</span>`;
+    else if (num) out += `<span class="k-n">${num}</span>`;
+    else if (KEYWORDS.has(word)) out += `<span class="k-k">${word}</span>`;
+    else if (line[m.index! + all.length] === '(') out += `<span class="k-f">${word}</span>`;
+    else out += esc(word);
+    last = m.index! + all.length;
+  }
+  return out + esc(line.slice(last));
+}
+const lines = source.replace(/\n$/, '').split('\n').map((text, i) => ({
+  n: i + 1,
+  html: colour(text) || ' ',
+  fn: text.match(/^(?:export )?function (\w+)\(/)?.[1],
+}));
 ---
 <Base title="Page not found" description="This page doesn't exist on shadin.xyz.">
   <meta slot="head" name="robots" content="noindex" />
@@ -11,5 +37,115 @@ import '../styles/inner.css';
       <h1 class="page__title">Nothing here</h1>
       <p class="page__intro">This page doesn’t exist, or it moved. Try the <a class="link" href="/">home page</a>, the <a class="link" href="/writing/">writing</a> or the <a class="link" href="/resume/">résumé</a>.</p>
     </div>
+
+    <figure class="desk" aria-label="An animated picture of a desk at night: a lamp over a chess game, a mug of coffee, and a computer that says 404, not found.">
+      <div class="desk__screen">
+        <canvas class="desk__canvas" aria-hidden="true"></canvas>
+        <div class="desk__status" aria-hidden="true">
+          <span>@shadin.xyz</span>
+          <span>move <b data-stat="move">0/22</b></span>
+          <span>stars <b data-stat="stars">0</b></span>
+          <span>windows <b data-stat="windows">0</b></span>
+          <span>steam <b data-stat="steam">0</b></span>
+        </div>
+      </div>
+      <div class="desk__file" aria-hidden="true">
+        <span>night-desk.js</span>
+        <span class="desk__run"><i></i> running · <b data-fps>30</b> fps</span>
+      </div>
+      <div class="desk__code" aria-hidden="true">
+        <pre><code>{lines.map((l) => (
+          <span class="ln" data-fn={l.fn}><span class="ln__n">{l.n}</span><Fragment set:html={l.html} /></span>
+        ))}</code></pre>
+      </div>
+      <figcaption class="desk__cap">Drawn live in your browser by the code underneath. The highlighted function is the one doing what you see.</figcaption>
+    </figure>
   </div>
 </Base>
+
+<style>
+  .desk { margin: 0 auto; max-width: 980px; border-radius: 20px; overflow: hidden; background: #050505; border: 1px solid var(--edge); }
+  .desk__screen { position: relative; }
+  .desk__canvas { display: block; width: 100%; aspect-ratio: 160 / 96; background: #000; }
+  .desk__status, .desk__file, .desk__code, .desk__cap { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; }
+  .desk__status { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 10px 16px; color: rgba(255, 255, 255, 0.55); background: #050505; }
+  .desk__status span:first-child { margin-right: auto; color: rgba(255, 255, 255, 0.75); }
+  .desk__status b, .desk__file b { font-weight: 400; color: rgba(255, 255, 255, 0.85); font-variant-numeric: tabular-nums; }
+  .desk__file { display: flex; justify-content: space-between; padding: 9px 16px; color: rgba(255, 255, 255, 0.6); border-block: 1px solid rgba(255, 255, 255, 0.08); background: #0b0b0b; }
+  .desk__run i { display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+  .desk__code { --lh: 20px; height: calc(var(--lh) * 11); overflow: hidden; background: #070707; }
+  .desk__code pre { margin: 0; padding: calc(var(--lh) * 0.5) 0; color: rgba(255, 255, 255, 0.78); transition: transform 600ms var(--ease-out); }
+  .desk__code .ln { display: block; height: var(--lh); line-height: var(--lh); padding-right: 16px; white-space: pre; transition: background-color 300ms ease; }
+  .desk__code .ln__n { display: inline-block; width: 52px; padding-right: 18px; text-align: right; color: rgba(255, 255, 255, 0.25); user-select: none; }
+  .desk__code .ln.is-on { background: color-mix(in oklab, var(--accent) 16%, transparent); }
+  .desk__code .ln.is-on .ln__n { color: var(--accent); }
+  .desk__code :global(.k-c) { color: rgba(255, 255, 255, 0.38); }
+  .desk__code :global(.k-k) { color: #c792ea; }
+  .desk__code :global(.k-f) { color: #82aaff; }
+  .desk__code :global(.k-s) { color: #c3e88d; }
+  .desk__code :global(.k-n) { color: #f78c6c; }
+  .desk__cap { padding: 12px 16px 14px; color: rgba(255, 255, 255, 0.45); border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  @media (max-width: 640px) {
+    .desk { border-radius: 14px; margin-inline: calc(var(--margin) * -0.5); }
+    .desk__status { font-size: 11px; gap: 2px 14px; padding: 8px 12px; }
+    .desk__code { font-size: 11px; --lh: 18px; height: calc(var(--lh) * 9); }
+    .desk__code .ln__n { width: 38px; padding-right: 12px; }
+  }
+</style>
+
+<script>
+  import { W, H, frame, palette } from '../scripts/night-desk.js';
+  import { dotScreen } from '../scripts/dot-screen.js';
+
+  const figure = document.querySelector<HTMLElement>('.desk')!;
+  const canvas = figure.querySelector<HTMLCanvasElement>('canvas')!;
+  const draw = dotScreen(canvas, W, H);
+  const style = getComputedStyle(document.documentElement);
+  const colours = palette((name: string) => style.getPropertyValue(name));
+
+  const stats = Object.fromEntries([...figure.querySelectorAll<HTMLElement>('[data-stat]')].map((el) => [el.dataset.stat, el]));
+  const fpsOut = figure.querySelector<HTMLElement>('[data-fps]')!;
+  const pre = figure.querySelector<HTMLElement>('.desk__code pre')!;
+  const lines = [...pre.querySelectorAll<HTMLElement>('.ln')];
+  const fnLine = new Map(lines.filter((l) => l.dataset.fn).map((l) => [l.dataset.fn!, lines.indexOf(l)]));
+
+  // the code panel follows the function behind what's happening, but holds each one for a moment
+  let focus = '', focusSince = -Infinity;
+  function follow(name: string, now: number) {
+    if (name === focus || now - focusSince < 1400 || !fnLine.has(name)) return;
+    lines[fnLine.get(focus) ?? -1]?.classList.remove('is-on');
+    focus = name; focusSince = now;
+    const i = fnLine.get(name)!;
+    lines[i].classList.add('is-on');
+    const lh = lines[0].offsetHeight;
+    pre.style.transform = `translateY(${-Math.max(0, i - 3) * lh}px)`;
+  }
+
+  function show(t: number, now: number) {
+    const out = frame(t, colours);
+    draw(out.img);
+    for (const [k, v] of Object.entries(out.stats)) if (stats[k]) stats[k].textContent = String(v);
+    follow(out.focus, now);
+  }
+
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still) {
+    show(31.6, 0);   // one quiet moment, mid-game
+    fpsOut.textContent = '0';
+  } else {
+    // 30 frames a second, and only while the picture is on screen
+    let visible = true, last = 0, frames = 0, counted = performance.now();
+    const start = performance.now();
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(canvas);
+    const tick = (now: number) => {
+      requestAnimationFrame(tick);
+      if (!visible || document.hidden || now - last < 1000 / 30 - 2) return;
+      last = now;
+      show((now - start) / 1000 + 2, now);
+      frames++;
+      if (now - counted > 1000) { fpsOut.textContent = String(Math.round((frames * 1000) / (now - counted))); frames = 0; counted = now; }
+    };
+    requestAnimationFrame(tick);
+  }
+  addEventListener('resize', () => { if (still) show(31.6, 0); });
+</script>
